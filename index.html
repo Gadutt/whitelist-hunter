@@ -514,9 +514,10 @@
           <button class="btn btn-ghost btn-sm" id="exportBtn" type="button">Backup Data (.json)</button>
           <button class="btn btn-ghost btn-sm" id="importBtn" type="button">Restore Data</button>
           <input type="file" id="importFile" accept="application/json,.json" hidden />
-          <button class="btn btn-ghost btn-sm" id="bioBtn" type="button">Aktifkan Sidik Jari</button>
-          <button class="btn btn-ghost btn-sm" id="changePinBtn" type="button">Ganti PIN</button>
-          <button class="btn btn-ghost btn-sm" id="lockBtn" type="button">Kunci Sekarang</button>
+          <button class="btn btn-ghost btn-sm" id="reconnectBtn" type="button">Sambungkan Google</button>
+          <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Keluar</button>
+        </div>
+        <div class="footer-note" style="margin-top:10px">Masuk sebagai <b id="whoAmI"></b> • <span id="syncStatus"></span>
         </div>
       </section>
 
@@ -531,7 +532,7 @@
         <div class="cal-list" id="calList"></div>
       </section>
 
-      <p class="footer-note">Data project &amp; wallet tersimpan terenkripsi (AES-256) di perangkat ini dan hanya terbuka dengan PIN atau sidik jarimu. Tidak ada server; orang lain yang membuka web ini tidak bisa melihat datamu. Project berlabel (Contoh) hanya contoh awal dan boleh dihapus. Seed phrase dari Generate Wallet tidak pernah disimpan di sini, jadi pakai tombol Backup Data secara rutin (file backup juga terenkripsi dengan PIN).</p>
+      <p class="footer-note">Data project &amp; wallet tersimpan otomatis di Google Drive akun Gmail kamu (folder aplikasi tersembunyi) dan sinkron di semua perangkat. Hanya akun yang diizinkan yang bisa login; orang lain tidak bisa melihat datamu. Project berlabel (Contoh) hanya contoh awal dan boleh dihapus. Seed phrase dari Generate Wallet tidak pernah disimpan di sini, jadi simpan phrase-nya sendiri di tempat aman.</p>
     </div>
 
     <!-- ================= PROJECT MODAL ================= -->
@@ -658,235 +659,148 @@
     <script>
     (function(){
       "use strict";
-      var VKEY = "wlhunter_vault_v2", FKEY = "wlhunter_fail_v2";
-      var PLAIN = ["wlhunter_projects_v1", "wlhunter_wallets_v1"];
-      var ITER = 310000, PIN_LEN = 6, AUTOLOCK_MS = 60000;
-      var C = window.crypto && window.crypto.subtle;
-      var te = new TextEncoder(), td = new TextDecoder();
-      var vault = null, dekRaw = null, dekKey = null, persistT = null, hiddenAt = 0;
+      var CLIENT_ID = "917627929294-a1laf6orb3mhnemmipb4qo5vdplkemag.apps.googleusercontent.com";
+      var SCOPE = "openid email https://www.googleapis.com/auth/drive.appdata";
+      var FILE = "wlhunter-data.json";
+      var PLAIN = ["wlhunter_projects_v1", "wlhunter_wallets_v1"], OLD_VAULT = "wlhunter_vault_v2";
+      var HINT = "wlhunter_login_hint", TOK = "wlhunter_tok";
       var root = document.getElementById("lockScreen");
+      var token = null, tokenExp = 0, email = "", fileId = null, tokenClient = null, saveT = null, saving = false, dirty = false, started = false;
 
-      function b64(u8){ u8 = new Uint8Array(u8); var s = ""; for(var i=0;i<u8.length;i++) s += String.fromCharCode(u8[i]); return btoa(s); }
-      function ub64(s){ var b = atob(s), u = new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i] = b.charCodeAt(i); return u; }
-      function rnd(n){ var u = new Uint8Array(n); crypto.getRandomValues(u); return u; }
-      function readVault(){ try{ return JSON.parse(localStorage.getItem(VKEY) || "null"); }catch(e){ return null; } }
-      function writeVault(){ localStorage.setItem(VKEY, JSON.stringify(vault)); }
-      function aesKey(raw){ return C.importKey("raw", raw, {name:"AES-GCM"}, false, ["encrypt","decrypt"]); }
-      function pinKey(pin, salt, iter){
-        return C.importKey("raw", te.encode(pin), "PBKDF2", false, ["deriveKey"]).then(function(base){
-          return C.deriveKey({name:"PBKDF2", salt:salt, iterations:iter, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
-        });
-      }
-      function enc(key, bytes){ var iv = rnd(12); return C.encrypt({name:"AES-GCM", iv:iv}, key, bytes).then(function(ct){ return {iv:b64(iv), ct:b64(ct)}; }); }
-      function dec(key, box){ return C.decrypt({name:"AES-GCM", iv:ub64(box.iv)}, key, ub64(box.ct)).then(function(b){ return new Uint8Array(b); }); }
+      function $(id){ return document.getElementById(id); }
+      function status(t, bad){ var el = $("syncStatus"); if(el){ el.textContent = t; el.style.color = bad ? "var(--red)" : "var(--muted)"; } }
+      function toastSafe(t){ if(typeof window.toast === "function") window.toast(t); }
 
-      function openWithDek(raw){
-        dekRaw = raw;
-        return aesKey(raw).then(function(k){
-          dekKey = k;
-          return vault.data ? dec(k, vault.data).then(function(b){ return JSON.parse(td.decode(b)); }) : {};
-        }).then(function(data){
-          window.__WLV.data = data || {};
-          localStorage.removeItem(FKEY);
-          root.hidden = true; root.innerHTML = "";
-          document.body.style.overflow = "";
-          window.__startApp();
-          wireButtons();
-        });
-      }
-      function persistNow(){
-        if(!dekKey) return Promise.resolve();
-        return enc(dekKey, te.encode(JSON.stringify(window.__WLV.data))).then(function(box){ vault.data = box; writeVault(); });
-      }
-
-      /* ---------- lock screen UI ---------- */
-      function failState(){ try{ return JSON.parse(localStorage.getItem(FKEY) || '{"n":0,"until":0}'); }catch(e){ return {n:0,until:0}; } }
-      function render(opts){
-        var pin = "";
+      function loginCard(msg, err){
         root.hidden = false; document.body.style.overflow = "hidden";
-        root.innerHTML = '<div class="lk-card"><div class="lk-logo">WL</div><h2></h2><p></p>' +
-          '<div class="lk-dots">' + Array(PIN_LEN+1).join("<span></span>") + '</div><div class="lk-err"></div>' +
-          '<div class="lk-pad">' + [1,2,3,4,5,6,7,8,9].map(function(n){ return '<button type="button" data-k="'+n+'">'+n+'</button>'; }).join("") +
-          '<button type="button" class="lk-ghost" data-k="x">' + (opts.cancel ? "Batal" : "") + '</button><button type="button" data-k="0">0</button><button type="button" class="lk-ghost" data-k="del">Hapus</button></div>' +
-          (opts.bio ? '<button type="button" class="lk-bio" id="lkBio">Buka dengan Sidik Jari</button>' : '') +
-          (opts.reset ? '<button type="button" class="lk-link" id="lkReset">Lupa PIN? Hapus semua data</button>' : '') + '</div>';
-        root.querySelector("h2").textContent = opts.title;
-        root.querySelector("p").textContent = opts.sub;
-        var dots = root.querySelectorAll(".lk-dots span"), err = root.querySelector(".lk-err"), busy = false;
-        function paint(){ for(var i=0;i<dots.length;i++) dots[i].className = i < pin.length ? "on" : ""; }
-        function setErr(t){ err.textContent = t || ""; }
-        function press(k){
-          if(busy) return;
-          if(k === "x"){ if(opts.cancel) opts.cancel(); return; }
-          if(k === "del"){ pin = pin.slice(0,-1); paint(); return; }
-          if(pin.length >= PIN_LEN) return;
-          pin += k; paint();
-          if(pin.length === PIN_LEN){
-            busy = true; setErr("");
-            var p = pin;
-            Promise.resolve(opts.submit(p, setErr)).then(function(ok){ busy = false; if(!ok){ pin = ""; paint(); } }, function(){ busy = false; pin = ""; paint(); setErr("Terjadi kesalahan, coba lagi."); });
-          }
-        }
-        root.querySelector(".lk-pad").addEventListener("click", function(e){ var b = e.target.closest("button"); if(b) press(b.getAttribute("data-k")); });
-        root._key = function(e){ if(root.hidden) return; if(/^[0-9]$/.test(e.key)) press(e.key); else if(e.key === "Backspace") press("del"); };
-        if(opts.bio) root.querySelector("#lkBio").addEventListener("click", function(){ bioUnlock(setErr); });
-        if(opts.reset) root.querySelector("#lkReset").addEventListener("click", resetAll);
-        if(opts.init) opts.init(setErr);
+        root.innerHTML = '<div class="lk-card"><div class="lk-logo">WL</div><h2>WL Hunter</h2><p></p><div class="lk-err"></div>' +
+          '<button type="button" class="lk-bio" id="gBtn">Masuk dengan Google</button></div>';
+        root.querySelector("p").textContent = msg || "Masuk pakai Gmail kamu. Data tersimpan otomatis di Google Drive akun itu dan sinkron di semua perangkat.";
+        root.querySelector(".lk-err").textContent = err || "";
+        $("gBtn").addEventListener("click", signIn);
       }
-      document.addEventListener("keydown", function(e){ if(root._key) root._key(e); });
+      function busyCard(t){
+        root.hidden = false; document.body.style.overflow = "hidden";
+        root.innerHTML = '<div class="lk-card"><div class="lk-logo">WL</div><h2>WL Hunter</h2><p></p></div>';
+        root.querySelector("p").textContent = t;
+      }
 
-      function setupFlow(){
-        var first = null;
-        render({ title:"Buat PIN", sub:"Bikin PIN 6 angka. Semua data WL Hunter akan dienkripsi dan cuma bisa dibuka pakai PIN ini atau sidik jarimu.",
-          submit:function(p, setErr){
-            if(!first){ first = p; root.querySelector("h2").textContent = "Ulangi PIN"; root.querySelector("p").textContent = "Masukkan PIN yang sama sekali lagi."; return false; }
-            if(p !== first){ first = null; root.querySelector("h2").textContent = "Buat PIN"; setErr("PIN tidak sama. Ulangi dari awal."); return false; }
-            return createVault(p).then(function(){ return true; });
-          }});
+      function loadGis(){
+        if(window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+        return new Promise(function(res, rej){
+          var s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+          s.onload = res; s.onerror = function(){ rej(new Error("gis")); }; document.head.appendChild(s);
+        });
       }
-      function createVault(pin){
+      function signIn(){
+        loadGis().then(function(){
+          if(!tokenClient){
+            tokenClient = google.accounts.oauth2.initTokenClient({ client_id:CLIENT_ID, scope:SCOPE, callback:onToken,
+              error_callback:function(e){ if(!started) loginCard(null, e && e.type === "popup_closed" ? "Login dibatalkan." : "Login gagal, coba lagi."); else status("Sesi Google habis. Tap Sambungkan.", true); } });
+          }
+          var hint = localStorage.getItem(HINT) || "";
+          tokenClient.requestAccessToken({ prompt: hint ? "" : "select_account", login_hint: hint || undefined });
+        }).catch(function(){ loginCard(null, "Tidak bisa memuat login Google. Cek koneksi."); });
+      }
+      function onToken(resp){
+        if(!resp || resp.error || !resp.access_token){ if(!started) loginCard(null, "Login gagal: " + ((resp && resp.error) || "unknown")); return; }
+        if(!google.accounts.oauth2.hasGrantedAllScopes(resp, "https://www.googleapis.com/auth/drive.appdata")){
+          loginCard(null, "Izin Google Drive wajib dicentang supaya data bisa disimpan."); return;
+        }
+        token = resp.access_token; tokenExp = Date.now() + (Number(resp.expires_in || 3600) - 60) * 1000;
+        try{ sessionStorage.setItem(TOK, JSON.stringify({t:token, e:tokenExp})); }catch(e){}
+        if(started){ status("Tersambung ke Drive."); if(dirty) flush(); return; }
+        afterAuth();
+      }
+      function api(url, opt){
+        opt = opt || {}; opt.headers = Object.assign({ Authorization:"Bearer " + token }, opt.headers || {});
+        return fetch(url, opt).then(function(r){
+          if(r.status === 401){ token = null; try{ sessionStorage.removeItem(TOK); }catch(e){} throw new Error("auth"); }
+          if(!r.ok) throw new Error("http " + r.status);
+          return r;
+        });
+      }
+      function afterAuth(){
+        busyCard("Memuat data dari Google Drive…");
+        api("https://www.googleapis.com/oauth2/v3/userinfo").then(function(r){ return r.json(); }).then(function(u){
+          email = u.email || ""; localStorage.setItem(HINT, email);
+          return api("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,modifiedTime)&q=" + encodeURIComponent("name='" + FILE + "' and trashed=false"));
+        }).then(function(r){ return r.json(); }).then(function(j){
+          var f = (j.files || [])[0];
+          if(f){ fileId = f.id; return api("https://www.googleapis.com/drive/v3/files/" + f.id + "?alt=media").then(function(r){ return r.json(); }); }
+          return migrateLocal();
+        }).then(function(data){
+          window.__WLV.data = (data && typeof data === "object") ? (data.data || data) : {};
+          start();
+          if(!fileId) flush();
+        }).catch(function(e){
+          if(e && e.message === "auth") loginCard(null, "Sesi habis, masuk lagi ya.");
+          else loginCard(null, "Gagal memuat data dari Drive. Cek koneksi lalu coba lagi.");
+        });
+      }
+      function migrateLocal(){
         var data = {};
         PLAIN.forEach(function(k){ try{ var v = localStorage.getItem(k); if(v) data[k] = JSON.parse(v); }catch(e){} });
-        var salt = rnd(16), raw = rnd(32);
-        vault = { v:2, iter:ITER, salt:b64(salt), pin:null, bio:null, data:null };
-        return pinKey(pin, salt, ITER).then(function(k){ return enc(k, raw); }).then(function(box){
-          vault.pin = box;
-          return aesKey(raw);
-        }).then(function(k){
-          dekKey = k; window.__WLV.data = data;
-          return persistNow();
-        }).then(function(){
-          PLAIN.forEach(function(k){ localStorage.removeItem(k); });
-          return openWithDek(raw);
+        var ov = null; try{ ov = JSON.parse(localStorage.getItem(OLD_VAULT) || "null"); }catch(e){}
+        if(!ov || !ov.pin || !window.crypto || !crypto.subtle) return Promise.resolve(data);
+        var pin = prompt("Ada data lama yang dikunci PIN. Masukkan PIN 6 angka untuk memindahkannya ke Drive (kosongkan untuk lewati):");
+        if(!pin) return Promise.resolve(data);
+        var C = crypto.subtle, te = new TextEncoder();
+        function ub64(s){ var b = atob(s), u = new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i] = b.charCodeAt(i); return u; }
+        return C.importKey("raw", te.encode(pin), "PBKDF2", false, ["deriveKey"]).then(function(base){
+          return C.deriveKey({name:"PBKDF2", salt:ub64(ov.salt), iterations:ov.iter, hash:"SHA-256"}, base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+        }).then(function(k){ return C.decrypt({name:"AES-GCM", iv:ub64(ov.pin.iv)}, k, ub64(ov.pin.ct)); })
+          .then(function(raw){ return C.importKey("raw", raw, {name:"AES-GCM"}, false, ["decrypt"]); })
+          .then(function(dk){ return ov.data ? C.decrypt({name:"AES-GCM", iv:ub64(ov.data.iv)}, dk, ub64(ov.data.ct)) : null; })
+          .then(function(b){ return b ? JSON.parse(new TextDecoder().decode(b)) : data; })
+          .catch(function(){ alert("PIN salah, data lama dilewati."); return data; });
+      }
+      function cleanupLocal(){ PLAIN.forEach(function(k){ localStorage.removeItem(k); }); localStorage.removeItem(OLD_VAULT); localStorage.removeItem("wlhunter_fail_v2"); }
+
+      function flush(){
+        clearTimeout(saveT);
+        if(saving){ dirty = true; return; }
+        if(!token || Date.now() > tokenExp){ dirty = true; status("Belum tersimpan, sesi Google habis. Tap Sambungkan.", true); return; }
+        saving = true; dirty = false; status("Menyimpan ke Drive…");
+        var body = JSON.stringify({ app:"wlhunter", version:3, saved:new Date().toISOString(), data:window.__WLV.data });
+        var p;
+        if(fileId){
+          p = api("https://www.googleapis.com/upload/drive/v3/files/" + fileId + "?uploadType=media", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:body });
+        } else {
+          var bnd = "wlh" + Date.now();
+          var mp = "--" + bnd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify({ name:FILE, parents:["appDataFolder"] }) +
+                   "\r\n--" + bnd + "\r\nContent-Type: application/json\r\n\r\n" + body + "\r\n--" + bnd + "--";
+          p = api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method:"POST", headers:{"Content-Type":"multipart/related; boundary=" + bnd}, body:mp })
+            .then(function(r){ return r.json(); }).then(function(j){ fileId = j.id; });
+        }
+        p.then(function(){ saving = false; cleanupLocal(); status("Tersimpan di Google Drive (" + email + ") • " + new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})); if(dirty) flush(); })
+         .catch(function(e){ saving = false; dirty = true; status(e && e.message === "auth" ? "Sesi Google habis. Tap Sambungkan." : "Gagal simpan ke Drive, akan dicoba lagi.", true); if(!(e && e.message === "auth")) saveT = setTimeout(flush, 5000); });
+      }
+
+      function start(){
+        started = true;
+        root.hidden = true; root.innerHTML = ""; document.body.style.overflow = "";
+        window.__startApp();
+        var who = $("whoAmI"); if(who) who.textContent = email;
+        status("Tersambung ke Drive (" + email + ").");
+        var lo = $("logoutBtn"); if(lo) lo.addEventListener("click", function(){
+          if(dirty || saving){ if(!confirm("Masih ada perubahan yang belum tersimpan. Tetap keluar?")) return; }
+          try{ sessionStorage.removeItem(TOK); }catch(e){}
+          if(token && window.google) google.accounts.oauth2.revoke(token, function(){ location.reload(); }); else location.reload();
         });
-      }
-      function unlockFlow(){
-        var hasBio = !!(vault.bio && window.PublicKeyCredential);
-        render({ title:"WL Hunter Terkunci", sub: hasBio ? "Buka pakai sidik jari atau masukkan PIN." : "Masukkan PIN 6 angka.", bio:hasBio, reset:true,
-          submit:function(p, setErr){
-            var f = failState(), now = Date.now();
-            if(f.until > now){ setErr("Terlalu banyak salah. Tunggu " + Math.ceil((f.until-now)/1000) + " detik."); return false; }
-            return pinKey(p, ub64(vault.salt), vault.iter).then(function(k){ return dec(k, vault.pin); }).then(function(raw){
-              return openWithDek(raw).then(function(){ return true; });
-            }, function(){
-              f.n = (f.n||0) + 1;
-              if(f.n >= 5) f.until = Date.now() + 30000 * Math.pow(2, f.n - 5);
-              localStorage.setItem(FKEY, JSON.stringify(f));
-              setErr(f.n >= 5 ? "PIN salah. Dikunci " + Math.round(30 * Math.pow(2, f.n - 5)) + " detik." : "PIN salah (" + f.n + "x).");
-              return false;
-            });
-          }});
-      }
-      function resetAll(){
-        if(!confirm("Hapus SEMUA data WL Hunter di perangkat ini? Tidak bisa dibatalkan.")) return;
-        if(!confirm("Yakin? Semua project dan wallet akan hilang kecuali kamu punya file backup.")) return;
-        localStorage.removeItem(VKEY); localStorage.removeItem(FKEY); PLAIN.forEach(function(k){ localStorage.removeItem(k); });
-        location.reload();
+        var rc = $("reconnectBtn"); if(rc) rc.addEventListener("click", signIn);
       }
 
-      /* ---------- fingerprint (WebAuthn PRF) ---------- */
-      function prfFirst(cred){
-        var r = cred && cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
-        return r && r.prf && r.prf.results && r.prf.results.first ? new Uint8Array(r.prf.results.first) : null;
-      }
-      function bioGet(credId, salt){
-        return navigator.credentials.get({ publicKey:{ challenge:rnd(32), rpId:location.hostname, timeout:60000, userVerification:"required",
-          allowCredentials:[{type:"public-key", id:credId}], extensions:{ prf:{ eval:{ first:salt } } } } });
-      }
-      function bioUnlock(setErr){
-        if(!vault.bio){ return; }
-        bioGet(ub64(vault.bio.id), ub64(vault.bio.salt)).then(function(cred){
-          var out = prfFirst(cred); if(!out) throw new Error("noprf");
-          return aesKey(out.slice(0,32)).then(function(k){ return dec(k, vault.bio.box); });
-        }).then(function(raw){ return openWithDek(raw); }).catch(function(e){
-          setErr(e && e.name === "NotAllowedError" ? "Sidik jari dibatalkan. Pakai PIN." : "Sidik jari gagal. Pakai PIN.");
-        });
-      }
-      function bioEnable(){
-        if(!window.PublicKeyCredential || !navigator.credentials){ toastSafe("Browser ini tidak mendukung sidik jari."); return; }
-        var salt = rnd(32), credId = null;
-        navigator.credentials.create({ publicKey:{
-          rp:{ name:"WL Hunter", id:location.hostname }, user:{ id:rnd(16), name:"wlhunter", displayName:"WL Hunter" },
-          challenge:rnd(32), timeout:60000,
-          pubKeyCredParams:[{type:"public-key", alg:-7},{type:"public-key", alg:-257}],
-          authenticatorSelection:{ authenticatorAttachment:"platform", userVerification:"required", residentKey:"preferred" },
-          extensions:{ prf:{ eval:{ first:salt } } } } }).then(function(cred){
-          credId = new Uint8Array(cred.rawId);
-          var r = cred.getClientExtensionResults ? cred.getClientExtensionResults() : {};
-          if(!(r.prf && r.prf.enabled !== false)) throw new Error("noprf");
-          var out = prfFirst(cred);
-          return out ? out : bioGet(credId, salt).then(function(c2){ var o = prfFirst(c2); if(!o) throw new Error("noprf"); return o; });
-        }).then(function(out){
-          return aesKey(out.slice(0,32)).then(function(k){ return enc(k, dekRaw); });
-        }).then(function(box){
-          vault.bio = { id:b64(credId), salt:b64(salt), box:box }; writeVault();
-          updateBioBtn(); toastSafe("Sidik jari aktif. Berikutnya bisa buka pakai sidik jari.");
-        }).catch(function(e){
-          if(e && e.message === "noprf") toastSafe("HP/browser ini belum dukung enkripsi via sidik jari. Pakai PIN dulu ya (coba Chrome terbaru).");
-          else if(e && e.name === "NotAllowedError") toastSafe("Aktivasi sidik jari dibatalkan.");
-          else toastSafe("Gagal mengaktifkan sidik jari.");
-        });
-      }
-      function bioDisable(){ if(!confirm("Matikan buka pakai sidik jari?")) return; vault.bio = null; writeVault(); updateBioBtn(); toastSafe("Sidik jari dimatikan."); }
-      function updateBioBtn(){ var b = document.getElementById("bioBtn"); if(b) b.textContent = vault.bio ? "Matikan Sidik Jari" : "Aktifkan Sidik Jari"; }
-      function toastSafe(t){ var el = document.getElementById("toast"); if(el && typeof window.toast === "function") window.toast(t); else alert(t); }
-
-      function changePin(){
-        var first = null;
-        render({ title:"PIN Baru", sub:"Masukkan PIN baru 6 angka.", cancel:function(){ root.hidden = true; root.innerHTML = ""; document.body.style.overflow = ""; },
-          submit:function(p, setErr){
-            if(!first){ first = p; root.querySelector("h2").textContent = "Ulangi PIN Baru"; return false; }
-            if(p !== first){ first = null; root.querySelector("h2").textContent = "PIN Baru"; setErr("PIN tidak sama."); return false; }
-            var salt = rnd(16);
-            return pinKey(p, salt, ITER).then(function(k){ return enc(k, dekRaw); }).then(function(box){
-              vault.salt = b64(salt); vault.iter = ITER; vault.pin = box; writeVault();
-              root.hidden = true; root.innerHTML = ""; document.body.style.overflow = ""; toastSafe("PIN diganti."); return true;
-            });
-          }});
-      }
-
-      function askPin(msg){ var p = prompt(msg); if(p == null) return Promise.reject(new Error("cancel")); return Promise.resolve(String(p).trim()); }
-      var wired = false;
-      function wireButtons(){
-        if(wired) return; wired = true;
-        var b = document.getElementById("bioBtn"); if(b) b.addEventListener("click", function(){ vault.bio ? bioDisable() : bioEnable(); });
-        var c = document.getElementById("changePinBtn"); if(c) c.addEventListener("click", changePin);
-        var l = document.getElementById("lockBtn"); if(l) l.addEventListener("click", function(){ persistNow().then(function(){ location.reload(); }); });
-        updateBioBtn();
-      }
-
-      document.addEventListener("visibilitychange", function(){
-        if(!dekKey) return;
-        if(document.hidden){ hiddenAt = Date.now(); persistNow(); }
-        else if(hiddenAt && Date.now() - hiddenAt > AUTOLOCK_MS){ location.reload(); }
-      });
-      window.addEventListener("pagehide", function(){ if(dekKey) persistNow(); });
+      window.addEventListener("beforeunload", function(e){ if(dirty || saving){ e.preventDefault(); e.returnValue = ""; } });
 
       window.__WLV = {
         data: null,
-        persist: function(){ clearTimeout(persistT); persistT = setTimeout(persistNow, 150); },
-        exportEncrypted: function(obj){
-          return askPin("Masukkan PIN untuk mengenkripsi file backup:").then(function(pin){
-            return pinKey(pin, ub64(vault.salt), vault.iter).then(function(k){ return dec(k, vault.pin); }).then(function(){
-              var salt = rnd(16);
-              return pinKey(pin, salt, ITER).then(function(k){ return enc(k, te.encode(JSON.stringify(obj))); }).then(function(box){
-                return { app:"wlhunter", enc:2, iter:ITER, salt:b64(salt), box:box };
-              });
-            }, function(){ alert("PIN salah."); throw new Error("pin"); });
-          });
-        },
-        importAny: function(raw){
-          if(raw && raw.enc === 2){
-            return askPin("Masukkan PIN yang dipakai saat backup dibuat:").then(function(pin){
-              return pinKey(pin, ub64(raw.salt), raw.iter).then(function(k){ return dec(k, raw.box); }).then(function(b){ return JSON.parse(td.decode(b)); });
-            });
-          }
-          return Promise.resolve(raw);
-        },
+        persist: function(){ dirty = true; clearTimeout(saveT); saveT = setTimeout(flush, 1200); },
+        exportEncrypted: function(obj){ return Promise.resolve(obj); },
+        importAny: function(raw){ return Promise.resolve(raw && raw.data && !raw.projects ? raw.data : raw); },
         boot: function(){
-          if(!C){ root.hidden = false; root.innerHTML = '<div class="lk-card"><h2>Butuh HTTPS</h2><p>Buka web ini lewat https:// agar enkripsi bisa jalan.</p></div>'; return; }
-          vault = readVault();
-          if(vault && vault.pin) unlockFlow(); else setupFlow();
+          try{ var s = JSON.parse(sessionStorage.getItem(TOK) || "null"); if(s && s.t && s.e > Date.now()){ token = s.t; tokenExp = s.e; afterAuth(); return; } }catch(e){}
+          loginCard();
           if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(function(){});
         }
       };
@@ -1560,7 +1474,7 @@
         window.__WLV.exportEncrypted(data).then(function(enc){
           var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(enc)],{type:"application/json"}));
           a.download = "wlhunter_backup_" + todayStr() + ".json"; document.body.appendChild(a); a.click(); a.remove();
-          toast("Backup terenkripsi ter-download (buka pakai PIN kamu).");
+          toast("Backup ter-download (tanpa seed phrase).");
         }).catch(function(){ toast("Backup gagal."); });
       });
       document.getElementById("importBtn").addEventListener("click", function(){ document.getElementById("importFile").click(); });
@@ -1574,7 +1488,7 @@
             askConfirm("Restore data?", "Data di browser ini akan diganti dengan isi backup ("+d.projects.length+" project, "+d.wallets.length+" wallet).", function(){
               projects = d.projects; wallets = d.wallets; save(LS_P, projects); save(LS_W, wallets); render(); toast("Data dipulihkan.");
             });
-          }).catch(function(){ toast("File backup tidak valid atau PIN salah."); });
+          }).catch(function(){ toast("File backup tidak valid."); });
           e.target.value = "";
         };
         r.readAsText(f);
