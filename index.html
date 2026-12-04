@@ -12,6 +12,7 @@
     <style>
       button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.5rem; }
       * { box-sizing: border-box; }
+      [hidden]{ display:none !important; }
       :root{
         --bg:#F2F3F8; --card:#FFFFFF; --card2:#F7F7FC; --ink:#191A2E; --muted:#6E7194;
         --line:#E7E8F1; --purple:#6C4CF1; --purple-d:#5838D6; --purple-soft:#ECE8FF;
@@ -226,6 +227,42 @@
       .st-wl{ background:var(--green-soft); color:var(--green); }
       .st-minted{ background:var(--purple-soft); color:var(--purple); }
       .st-missed{ background:var(--red-soft); color:var(--red); }
+      .st-pending{ background:var(--amber-soft); color:var(--amber); }
+      .st-gagal{ background:var(--red-soft); color:var(--red); }
+      .tier{ display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; letter-spacing:.02em; }
+      .tier-GTD{ background:var(--green-soft); color:var(--green); }
+      .tier-FCFS{ background:var(--purple-soft); color:var(--purple); }
+      .tier-Raffle{ background:var(--blue-soft); color:var(--blue); }
+      .tier-OG{ background:var(--amber-soft); color:var(--amber); }
+      .xinfo{ display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 2px; }
+      .xinfo .pill{ display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; background:var(--card2); border:1px solid var(--line); font-size:11.5px; font-weight:700; color:var(--ink); text-decoration:none; }
+      .xpost{ margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--card2); border:1px solid var(--line); font-size:12.5px; line-height:1.45; }
+      .xpost .xp-h{ display:flex; align-items:center; gap:6px; color:var(--muted); font-size:11px; font-weight:700; margin-bottom:4px; }
+      .xpost .xp-h svg{ width:12px; height:12px; }
+      .view-toggle{ display:inline-flex; background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:3px; }
+      .view-toggle button{ border:0; background:transparent; padding:6px 12px; border-radius:9px; font:700 12.5px "Plus Jakarta Sans",sans-serif; color:var(--muted); cursor:pointer; min-height:34px; }
+      .view-toggle button.active{ background:var(--card); color:var(--ink); box-shadow:var(--shadow); }
+      .tbl-wrap{ overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow); }
+      table.ptbl{ width:100%; border-collapse:collapse; font-size:13px; min-width:980px; }
+      .ptbl th{ text-align:left; padding:12px 14px; font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); border-bottom:1px solid var(--line); cursor:pointer; white-space:nowrap; user-select:none; }
+      .ptbl th .arr{ opacity:.5; margin-left:4px; }
+      .ptbl td{ padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
+      .ptbl tr:last-child td{ border-bottom:0; }
+      .ptbl td b{ font-weight:800; }
+      .ptbl .small{ color:var(--muted); font-size:11.5px; }
+      .ptbl .post{ max-width:240px; }
+      .gen-box{ background:var(--card2); border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-top:10px; }
+      .gen-box .lbl{ font-size:11.5px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px; }
+      .phrase-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+      .phrase-grid span{ background:var(--card); border:1px solid var(--line); border-radius:9px; padding:7px 8px; font:600 12.5px "JetBrains Mono",monospace; }
+      .phrase-grid span i{ color:var(--muted); font-style:normal; margin-right:4px; font-size:10.5px; }
+      .phrase-blur{ filter:blur(7px); pointer-events:none; user-select:none; }
+      .warn{ background:var(--red-soft); color:var(--red); border-radius:12px; padding:10px 12px; font-size:12.5px; font-weight:600; line-height:1.45; margin-top:10px; }
+      .chk{ display:flex; gap:8px; align-items:flex-start; font-size:13px; font-weight:600; margin-top:12px; }
+      .chk input{ margin-top:3px; width:18px; height:18px; }
+      .gen-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+      .backup-row{ display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 0; }
+
       .proj-desc{ margin:0; color:var(--muted); font-size:13px; line-height:1.55; font-weight:500;
         display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
       .meta-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; background:var(--card2); border:1px solid var(--line); border-radius:var(--r-sm); padding:11px 12px; }
@@ -435,10 +472,12 @@
           <h3>Semua Project</h3>
           <span class="sub">Filter berdasarkan jaringan &amp; status, atau cari lewat kolom search di atas.</span>
           <div class="spacer"></div>
+          <div class="view-toggle" role="tablist" aria-label="Tampilan"><button type="button" class="active" data-layout="grid">Kartu</button><button type="button" data-layout="table">Tabel</button></div>
           <button class="btn btn-primary btn-sm" id="addProject2" type="button">+ Tambah Project</button>
         </div>
         <div class="filters" id="filtersProj"></div>
         <div class="grid" id="projectGrid2"></div>
+        <div class="tbl-wrap" id="projectTable" hidden></div>
       </section>
 
       <!-- ================= WALLETS VIEW ================= -->
@@ -447,9 +486,15 @@
           <h3>Kelola Wallet</h3>
           <span class="sub">Tambah, edit, atau hapus wallet. Project memilih wallet dari daftar ini.</span>
           <div class="spacer"></div>
-          <button class="btn btn-primary btn-sm" id="addWalletBtn" type="button">+ Tambah Wallet</button>
+          <button class="btn btn-ghost btn-sm" id="addWalletBtn" type="button">+ Tambah Manual</button>
+          <button class="btn btn-primary btn-sm" id="genWalletBtn" type="button">⚡ Generate Wallet EVM</button>
         </div>
         <div class="wallet-grid" id="walletGrid"></div>
+        <div class="backup-row">
+          <button class="btn btn-ghost btn-sm" id="exportBtn" type="button">Backup Data (.json)</button>
+          <button class="btn btn-ghost btn-sm" id="importBtn" type="button">Restore Data</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden />
+        </div>
       </section>
 
       <!-- ================= CALENDAR VIEW ================= -->
@@ -463,7 +508,7 @@
         <div class="cal-list" id="calList"></div>
       </section>
 
-      <p class="footer-note">Data project &amp; wallet tersimpan otomatis di browser ini (localStorage) — aman di perangkat yang sama, dan bisa diedit atau dihapus kapan saja. Project berlabel (Contoh) hanya contoh awal dan boleh dihapus.</p>
+      <p class="footer-note">Data project &amp; wallet tersimpan otomatis di browser ini (localStorage) — aman di perangkat yang sama, dan bisa diedit atau dihapus kapan saja. Project berlabel (Contoh) hanya contoh awal dan boleh dihapus. Seed phrase dari Generate Wallet tidak pernah disimpan di sini, jadi pakai tombol Backup Data secara rutin.</p>
     </div>
 
     <!-- ================= PROJECT MODAL ================= -->
@@ -479,16 +524,25 @@
             <div class="field"><label for="fStatus">Status</label>
               <select id="fStatus">
                 <option value="tracking">Tracking</option>
+                <option value="pending">Pending (nunggu hasil)</option>
                 <option value="wl">WL Didapat</option>
+                <option value="gagal">Gagal</option>
                 <option value="minted">Minted</option>
                 <option value="missed">Kelewat</option>
               </select>
             </div>
+            <div class="field"><label for="fTier">Tier WL</label>
+              <select id="fTier"><option value="">—</option><option value="GTD">GTD</option><option value="FCFS">FCFS</option><option value="OG">OG</option><option value="Raffle">Raffle</option></select>
+            </div>
+            <div class="field"><label for="fSource">Sumber Project</label>
+              <select id="fSource"><option value="">—</option><option>X Giveaway / Raffle</option><option>Galxe</option><option>Premint</option><option>Alphabot</option><option>Subber</option><option>Discord Collab</option><option>Website Project</option><option>Teman / Referral</option><option>Lainnya</option></select>
+            </div>
+            <div class="field"><label for="fJoined">Tanggal Daftar</label><input id="fJoined" type="date" /></div>
             <div class="field"><label for="fNetwork">Jaringan</label>
               <select id="fNetwork"></select>
             </div>
             <div class="field" id="customNetWrap" hidden><label for="fNetworkCustom">Nama Jaringan Custom</label><input id="fNetworkCustom" maxlength="30" placeholder="cth: Sui, Aptos…" /></div>
-            <div class="field"><label for="fWallet">Wallet yang Dipakai</label><select id="fWallet"></select></div>
+            <div class="field"><label for="fWallet">Wallet yang Dipakai</label><select id="fWallet"></select><button class="btn btn-ghost btn-sm" type="button" id="fGenWallet" style="margin-top:6px;">⚡ Generate wallet baru</button></div>
             <div class="field"><label for="fPrice">Harga Mint</label><input id="fPrice" maxlength="30" placeholder="cth: Free, 0.05 ETH, 1.5 SOL" /></div>
             <div class="field"><label for="fSupply">Supply</label><input id="fSupply" maxlength="20" placeholder="cth: 2.222" /></div>
             <div class="field"><label for="fThumb">Thumbnail</label>
@@ -502,6 +556,9 @@
             <div class="field"><label for="fTwitter">Link Twitter / X</label><input id="fTwitter" type="url" placeholder="https://x.com/…" /></div>
             <div class="field"><label for="fDiscord">Link Discord</label><input id="fDiscord" type="url" placeholder="https://discord.gg/…" /></div>
             <div class="field full"><label for="fWebsite">Link Website</label><input id="fWebsite" type="url" placeholder="https://…" /></div>
+            <div class="field full"><label for="fXPost">Postingan Terbaru di X</label><textarea id="fXPost" maxlength="280" placeholder="cth: Snapshot done, check your role in Discord"></textarea></div>
+            <div class="field"><label for="fXPostDate">Tanggal Postingan</label><input id="fXPostDate" type="date" /></div>
+            <div class="field"><label for="fXPostUrl">Link Postingan</label><input id="fXPostUrl" type="url" placeholder="https://x.com/…/status/…" /></div>
           </div>
           <div class="modal-actions">
             <button class="btn btn-ghost" type="button" id="projectCancel">Batal</button>
@@ -529,6 +586,20 @@
             <button class="btn btn-primary" type="submit">Simpan Wallet</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- ================= GENERATE WALLET MODAL ================= -->
+    <div class="overlay" id="genOverlay" role="dialog" aria-modal="true" aria-labelledby="genTitle">
+      <div class="modal">
+        <h3 id="genTitle">Generate Wallet EVM</h3>
+        <p class="msub">Wallet dibuat langsung di browser ini (offline, pakai ethers.js). Seed phrase <b>tidak disimpan</b> di website, cuma alamatnya.</p>
+        <div class="field full"><label for="gName">Nama Wallet</label><input id="gName" maxlength="40" placeholder="cth: WL Hunter 01" /></div>
+        <div id="genBody"></div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" type="button" id="genCancel">Batal</button>
+          <button class="btn btn-primary" type="button" id="genSave" disabled>Simpan Alamat</button>
+        </div>
       </div>
     </div>
 
@@ -566,7 +637,10 @@
       var LS_P = "wlhunter_projects_v1", LS_W = "wlhunter_wallets_v1";
       var NETWORKS = ["Ethereum","BNB Chain","Solana","Polygon","Base","Arbitrum","Robinhood Chain"];
       var NET_COLORS = {"Ethereum":"#627EEA","BNB Chain":"#D99E06","Solana":"#9945FF","Polygon":"#8247E5","Base":"#0052FF","Arbitrum":"#28A0F0","Robinhood Chain":"#00A805"};
-      var STATUSES = {tracking:{label:"Tracking",cls:"st-tracking"}, wl:{label:"WL Didapat",cls:"st-wl"}, minted:{label:"Minted",cls:"st-minted"}, missed:{label:"Kelewat",cls:"st-missed"}};
+      var STATUSES = {tracking:{label:"Tracking",cls:"st-tracking"}, pending:{label:"Pending",cls:"st-pending"}, wl:{label:"WL Didapat",cls:"st-wl"}, gagal:{label:"Gagal",cls:"st-gagal"}, minted:{label:"Minted",cls:"st-minted"}, missed:{label:"Kelewat",cls:"st-missed"}};
+      function xHandle(url){ if(!url) return ""; var m = String(url).match(/(?:x|twitter)\.com\/(@?[A-Za-z0-9_]{1,15})/i); return m ? "@"+m[1].replace(/^@/,"") : ""; }
+      function shortDate(d){ if(!d) return "—"; var x = new Date(d); if(isNaN(x)) return "—"; return x.toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"}); }
+      function todayStr(){ var d=new Date(), p=function(n){return String(n).padStart(2,"0");}; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); }
       var WALLET_GRADIENTS = ["linear-gradient(135deg,#6C4CF1,#9D7BFF)","linear-gradient(135deg,#F79009,#FFB25E)","linear-gradient(135deg,#12B76A,#32D583)","linear-gradient(135deg,#2E90FA,#84CAFF)","linear-gradient(135deg,#EE46BC,#F670C7)","linear-gradient(135deg,#FF4757,#FF8A5B)"];
 
       function uid(){ return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
@@ -690,7 +764,7 @@
           if(state.status!=="semua" && p.status!==state.status) return false;
           if(q){
             var w = walletById(p.walletId);
-            var hay = (p.name+" "+(p.desc||"")+" "+(p.network||"")+" "+(w?w.name:"")).toLowerCase();
+            var hay = (p.name+" "+(p.desc||"")+" "+(p.network||"")+" "+(w?w.name+" "+w.address:"")+" "+xHandle(p.twitter)+" "+(p.source||"")+" "+(p.tier||"")+" "+(p.xpost||"")).toLowerCase();
             if(hay.indexOf(q)===-1) return false;
           }
           return true;
@@ -717,6 +791,14 @@
           + '<div class="proj-body">'
           +   '<div class="proj-top"><h4>'+esc(p.name)+'</h4><span class="badge badge-status '+st.cls+'">'+st.label+"</span></div>"
           +   (p.desc ? '<p class="proj-desc">'+esc(p.desc)+"</p>" : "")
+          +   '<div class="xinfo">'
+          +     (p.tier ? '<span class="tier tier-'+esc(p.tier)+'">'+esc(p.tier)+"</span>" : "")
+          +     (xHandle(p.twitter) ? '<a class="pill" href="'+esc(p.twitter)+'" target="_blank" rel="noopener">'+esc(xHandle(p.twitter))+"</a>" : "")
+          +     (p.source ? '<span class="pill">'+esc(p.source)+"</span>" : "")
+          +     (p.joined ? '<span class="pill">Daftar '+esc(shortDate(p.joined))+"</span>" : "")
+          +   "</div>"
+          +   (p.xpost ? '<div class="xpost"><div class="xp-h">'+IC.x+'Postingan terbaru'+(p.xpostDate ? " · "+esc(shortDate(p.xpostDate)) : "")+"</div>"
+                 + (p.xpostUrl ? '<a href="'+esc(p.xpostUrl)+'" target="_blank" rel="noopener" style="color:var(--ink);text-decoration:none;">'+esc(p.xpost)+"</a>" : esc(p.xpost)) + "</div>" : "")
           +   '<div class="meta-grid">'
           +     '<div class="m"><span>Tanggal Mint</span><b>'+esc(p.mintDate ? fmtDate(p.mintDate) : "TBA")+"</b></div>"
           +     '<div class="m"><span>Jam</span><b>'+esc(p.mintDate ? new Date(p.mintDate).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+" WIB" : "—")+"</b></div>"
@@ -725,7 +807,7 @@
           +   "</div>"
           +   '<div class="proj-wallet">'
           +     (w ? '<span class="w-avatar" style="background:'+walletGradient(w)+'">'+esc(initials(w.name).toUpperCase())+'</span><span>'+esc(w.name)+'</span><span class="mono">'+esc(shortAddr(w.address))+"</span>"
-                 : '<span style="color:var(--muted)">Wallet belum dipilih</span>')
+                 : '<span style="color:var(--muted)">Wallet belum dipilih</span><button class="btn btn-ghost btn-sm" type="button" data-act="gen" data-id="'+p.id+'" style="margin-left:auto;">⚡ Generate</button>')
           +   "</div>"
           +   (links ? '<div class="proj-links">'+links+"</div>" : "")
           +   '<div class="proj-actions">'
@@ -748,6 +830,7 @@
           b.addEventListener("click", function(){
             var id = b.getAttribute("data-id"), act = b.getAttribute("data-act");
             if(act==="detail") openDetail(id);
+            else if(act==="gen") openGen(id);
             else if(act==="edit") openProjectForm(id);
             else if(act==="del"){
               var p = projects.filter(function(x){ return x.id===id; })[0];
@@ -896,9 +979,57 @@
         var list = filteredProjects();
         renderGrid("projectGrid", list);
         renderGrid("projectGrid2", list);
+        renderTable(list);
         document.querySelectorAll(".view").forEach(function(v){ v.classList.toggle("active", v.id === "view-" + state.view); });
         document.querySelectorAll(".nav-btn").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-view") === state.view); });
       }
+
+      /* ---------- Table view ---------- */
+      var layout = load("wlhunter_layout_v1", "grid"), sortKey = "joined", sortDir = -1;
+      var COLS = [
+        ["name","Detail Project"],["handle","Akun X"],["source","Sumber Project"],["joined","Tanggal"],["status","Status"],["mintDate","Date Mint"],["wallet","Wallet"],["xpost","New Postingan X"]
+      ];
+      function sortVal(p,k){
+        if(k==="handle") return xHandle(p.twitter).toLowerCase();
+        if(k==="wallet"){ var w=walletById(p.walletId); return w?w.name.toLowerCase():"~"; }
+        if(k==="status") return (STATUSES[p.status]||{label:""}).label;
+        if(k==="joined"||k==="mintDate") return p[k] ? new Date(p[k]).getTime() : (sortDir>0?Infinity:-Infinity);
+        if(k==="xpost") return p.xpostDate ? new Date(p.xpostDate).getTime() : 0;
+        return String(p[k]||"").toLowerCase();
+      }
+      function renderTable(list){
+        var el = document.getElementById("projectTable"); if(!el) return;
+        var grid2 = document.getElementById("projectGrid2");
+        el.hidden = layout!=="table"; grid2.hidden = layout==="table";
+        document.querySelectorAll("[data-layout]").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-layout")===layout); });
+        if(layout!=="table") return;
+        if(!list.length){ el.innerHTML = '<div class="empty"><b>Belum ada project yang cocok</b>Coba ubah filter / kata pencarian.</div>'; return; }
+        var rows = list.slice().sort(function(a,b){ var x=sortVal(a,sortKey), y=sortVal(b,sortKey); return x<y?-sortDir:x>y?sortDir:0; });
+        el.innerHTML = '<table class="ptbl"><thead><tr>' + COLS.map(function(c){
+            return '<th data-sort="'+c[0]+'">'+c[1]+(sortKey===c[0]?'<span class="arr">'+(sortDir>0?"▲":"▼")+"</span>":"")+"</th>";
+          }).join("") + "<th></th></tr></thead><tbody>"
+          + rows.map(function(p){
+            var w = walletById(p.walletId), st = STATUSES[p.status]||STATUSES.tracking, h = xHandle(p.twitter);
+            return "<tr>"
+              + '<td><b>'+esc(p.name)+'</b>'+(p.tier?' <span class="tier tier-'+esc(p.tier)+'">'+esc(p.tier)+"</span>":"")+'<div class="small">'+esc(p.network||"-")+(p.supply?" · "+esc(p.supply):"")+(p.price?" · "+esc(p.price):"")+"</div></td>"
+              + "<td>"+(h?'<a href="'+esc(p.twitter)+'" target="_blank" rel="noopener">'+esc(h)+"</a>":"—")+"</td>"
+              + "<td>"+esc(p.source||"—")+"</td>"
+              + "<td>"+esc(shortDate(p.joined))+"</td>"
+              + '<td><span class="badge '+st.cls+'">'+st.label+"</span></td>"
+              + "<td>"+esc(p.mintDate?shortDate(p.mintDate):"TBA")+"</td>"
+              + "<td>"+(w?'<b>'+esc(w.name)+'</b><div class="small mono">'+esc(shortAddr(w.address))+' <button class="copy-btn" type="button" data-copy="'+esc(w.address)+'" aria-label="Salin">'+IC.copy+"</button></div>":'<button class="btn btn-ghost btn-sm" type="button" data-genfor="'+p.id+'">⚡ Generate</button>')+"</td>"
+              + '<td class="post">'+(p.xpost?(p.xpostUrl?'<a href="'+esc(p.xpostUrl)+'" target="_blank" rel="noopener">'+esc(p.xpost)+"</a>":esc(p.xpost))+'<div class="small">'+esc(shortDate(p.xpostDate))+"</div>":"—")+"</td>"
+              + '<td><button class="btn btn-ghost btn-sm" type="button" data-tedit="'+p.id+'" aria-label="Edit">'+IC.edit+"</button></td>"
+              + "</tr>";
+          }).join("") + "</tbody></table>";
+        bindCopy(el);
+        el.querySelectorAll("[data-sort]").forEach(function(th){ th.addEventListener("click", function(){ var k=th.getAttribute("data-sort"); if(sortKey===k) sortDir=-sortDir; else { sortKey=k; sortDir=1; } renderTable(filteredProjects()); }); });
+        el.querySelectorAll("[data-tedit]").forEach(function(b){ b.addEventListener("click", function(){ openProjectForm(b.getAttribute("data-tedit")); }); });
+        el.querySelectorAll("[data-genfor]").forEach(function(b){ b.addEventListener("click", function(){ openGen(b.getAttribute("data-genfor")); }); });
+      }
+      document.querySelectorAll("[data-layout]").forEach(function(b){
+        b.addEventListener("click", function(){ layout = b.getAttribute("data-layout"); save("wlhunter_layout_v1", layout); renderTable(filteredProjects()); });
+      });
 
       /* ---------- Views ---------- */
       document.querySelectorAll(".nav-btn").forEach(function(b){
@@ -911,7 +1042,7 @@
         if(state.view !== "dashboard" && state.view !== "projects") state.view = "projects";
         renderFilters();
         var list = filteredProjects();
-        renderGrid("projectGrid", list); renderGrid("projectGrid2", list);
+        renderGrid("projectGrid", list); renderGrid("projectGrid2", list); renderTable(list);
         document.querySelectorAll(".view").forEach(function(v){ v.classList.toggle("active", v.id === "view-" + state.view); });
         document.querySelectorAll(".nav-btn").forEach(function(b){ b.classList.toggle("active", b.getAttribute("data-view") === state.view); });
       });
@@ -955,6 +1086,12 @@
         document.getElementById("fTwitter").value = p ? (p.twitter||"") : "";
         document.getElementById("fDiscord").value = p ? (p.discord||"") : "";
         document.getElementById("fWebsite").value = p ? (p.website||"") : "";
+        document.getElementById("fTier").value = p ? (p.tier||"") : "";
+        document.getElementById("fSource").value = p ? (p.source||"") : "";
+        document.getElementById("fJoined").value = p ? (p.joined||"") : todayStr();
+        document.getElementById("fXPost").value = p ? (p.xpost||"") : "";
+        document.getElementById("fXPostDate").value = p ? (p.xpostDate||"") : "";
+        document.getElementById("fXPostUrl").value = p ? (p.xpostUrl||"") : "";
         overlay.classList.add("open");
       }
       function closeProjectForm(){ overlay.classList.remove("open"); }
@@ -976,7 +1113,13 @@
           thumb: document.getElementById("fThumb").value,
           twitter: document.getElementById("fTwitter").value.trim(),
           discord: document.getElementById("fDiscord").value.trim(),
-          website: document.getElementById("fWebsite").value.trim()
+          website: document.getElementById("fWebsite").value.trim(),
+          tier: document.getElementById("fTier").value,
+          source: document.getElementById("fSource").value,
+          joined: document.getElementById("fJoined").value,
+          xpost: document.getElementById("fXPost").value.trim(),
+          xpostDate: document.getElementById("fXPostDate").value,
+          xpostUrl: document.getElementById("fXPostUrl").value.trim()
         };
         if(!data.name) return;
         if(editingProject){
@@ -1043,6 +1186,11 @@
           ["Supply", p.supply || "—"],
           ["Wallet", w ? w.name + " — " + w.address : "Belum dipilih"]
         ];
+        if(p.tier) rows.splice(1,0,["Tier WL", p.tier]);
+        if(p.source) rows.push(["Sumber Project", p.source]);
+        if(p.joined) rows.push(["Tanggal Daftar", shortDate(p.joined)]);
+        if(p.xpost) rows.push(["Postingan Terbaru X", p.xpost + (p.xpostDate ? " ("+shortDate(p.xpostDate)+")" : "")]);
+        if(p.xpostUrl) rows.push(["Link Postingan", p.xpostUrl]);
         if(p.twitter) rows.push(["Twitter / X", p.twitter]);
         if(p.discord) rows.push(["Discord", p.discord]);
         if(p.website) rows.push(["Website", p.website]);
@@ -1078,6 +1226,100 @@
       document.addEventListener("keydown", function(e){
         if(e.key === "Escape"){ closeProjectForm(); closeWalletForm(); dOverlay.classList.remove("open"); cOverlay.classList.remove("open"); }
       });
+
+      /* ---------- Generate wallet (client-side, ethers v6) ---------- */
+      var gOverlay = document.getElementById("genOverlay"), genWallet = null, genForProject = null, genFromForm = false, ethersP = null;
+      function loadEthers(){
+        if(window.ethers) return Promise.resolve(window.ethers);
+        if(ethersP) return ethersP;
+        ethersP = new Promise(function(res, rej){
+          var s = document.createElement("script");
+          s.src = "https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js";
+          s.onload = function(){ window.ethers ? res(window.ethers) : rej(new Error("ethers")); };
+          s.onerror = function(){
+            var s2 = document.createElement("script");
+            s2.src = "https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js";
+            s2.onload = function(){ window.ethers ? res(window.ethers) : rej(new Error("ethers")); };
+            s2.onerror = function(){ ethersP = null; rej(new Error("Gagal memuat ethers.js")); };
+            document.head.appendChild(s2);
+          };
+          document.head.appendChild(s);
+        });
+        return ethersP;
+      }
+      function nextWalletName(){ var n = wallets.filter(function(w){ return /^WL Hunter \d+$/.test(w.name); }).length + 1; return "WL Hunter " + String(n).padStart(2,"0"); }
+      function openGen(projectId, fromForm){
+        genForProject = projectId || null; genFromForm = !!fromForm; genWallet = null;
+        var p = projectId ? projects.filter(function(x){ return x.id===projectId; })[0] : null;
+        document.getElementById("gName").value = p ? ("WL " + p.name).slice(0,40) : nextWalletName();
+        document.getElementById("genSave").disabled = true;
+        var body = document.getElementById("genBody");
+        body.innerHTML = '<div class="gen-box">Membuat wallet…</div>';
+        gOverlay.classList.add("open");
+        loadEthers().then(function(E){
+          genWallet = E.Wallet.createRandom();
+          var words = genWallet.mnemonic.phrase.split(" ");
+          body.innerHTML = '<div class="gen-box"><div class="lbl">Alamat EVM</div><div class="mono" style="color:var(--ink);font-size:13px;">'+esc(genWallet.address)+'</div>'
+            + '<div class="gen-actions"><button class="btn btn-ghost btn-sm" type="button" data-copy="'+esc(genWallet.address)+'">'+IC.copy+'Salin Alamat</button></div></div>'
+            + '<div class="gen-box"><div class="lbl">Seed Phrase (12 kata)</div><div class="phrase-grid phrase-blur" id="phraseGrid">'
+            + words.map(function(w,i){ return "<span><i>"+(i+1)+"</i>"+esc(w)+"</span>"; }).join("") + "</div>"
+            + '<div class="gen-actions"><button class="btn btn-ghost btn-sm" type="button" id="revealBtn">Tampilkan</button>'
+            + '<button class="btn btn-ghost btn-sm" type="button" id="copyPhrase">'+IC.copy+'Salin Phrase</button>'
+            + '<button class="btn btn-primary btn-sm" type="button" id="dlPhrase">Download .txt</button></div></div>'
+            + '<div class="warn">Phrase ini cuma muncul sekali. Download file .txt-nya lalu upload ke folder Google Drive privat kamu. Siapa pun yang pegang phrase ini bisa ambil isi wallet.</div>'
+            + '<label class="chk"><input type="checkbox" id="savedChk" /> Phrase sudah aku simpan di tempat aman</label>';
+          bindCopy(body);
+          document.getElementById("revealBtn").addEventListener("click", function(){ var g=document.getElementById("phraseGrid"); g.classList.toggle("phrase-blur"); this.textContent = g.classList.contains("phrase-blur") ? "Tampilkan" : "Sembunyikan"; });
+          document.getElementById("copyPhrase").addEventListener("click", function(){ if(navigator.clipboard) navigator.clipboard.writeText(genWallet.mnemonic.phrase).then(function(){ toast("Phrase tersalin. Jangan paste ke chat publik."); }); });
+          document.getElementById("dlPhrase").addEventListener("click", function(){
+            var name = document.getElementById("gName").value.trim() || "wallet";
+            var txt = "WL Hunter Wallet\nNama: "+name+"\nAlamat: "+genWallet.address+"\nSeed phrase: "+genWallet.mnemonic.phrase+"\nPath: m/44'/60'/0'/0/0\nDibuat: "+new Date().toLocaleString("id-ID")+(p?"\nProject: "+p.name:"")+"\n";
+            var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt],{type:"text/plain"}));
+            a.download = name.replace(/[^\w\-]+/g,"_") + "_" + genWallet.address.slice(2,8) + ".txt"; document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+            toast("File .txt ter-download. Upload ke Google Drive kamu.");
+          });
+          document.getElementById("savedChk").addEventListener("change", function(){ document.getElementById("genSave").disabled = !this.checked; });
+        }, function(err){ body.innerHTML = '<div class="warn">'+esc(err.message)+'. Cek koneksi internet lalu coba lagi.</div>'; });
+      }
+      function closeGen(){ gOverlay.classList.remove("open"); genWallet = null; var b=document.getElementById("genBody"); if(b) b.innerHTML = ""; }
+      document.getElementById("genCancel").addEventListener("click", closeGen);
+      document.getElementById("genSave").addEventListener("click", function(){
+        if(!genWallet) return;
+        var w = { id:uid(), name: document.getElementById("gName").value.trim() || nextWalletName(), address: genWallet.address, type:"EVM", generated: true, created: todayStr() };
+        wallets.push(w); save(LS_W, wallets);
+        if(genForProject){ projects = projects.map(function(x){ return x.id===genForProject ? Object.assign({}, x, {walletId:w.id}) : x; }); save(LS_P, projects); }
+        if(genFromForm){ fillWalletSelect(w.id); }
+        closeGen(); render(); toast("Wallet "+w.name+" tersimpan (alamat saja).");
+      });
+      document.getElementById("genWalletBtn").addEventListener("click", function(){ openGen(null); });
+      document.getElementById("fGenWallet").addEventListener("click", function(){ openGen(null, true); });
+
+      /* ---------- Backup / restore ---------- */
+      document.getElementById("exportBtn").addEventListener("click", function(){
+        var data = { app:"wlhunter", version:2, exported:new Date().toISOString(), projects:projects, wallets:wallets };
+        var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+        a.download = "wlhunter_backup_" + todayStr() + ".json"; document.body.appendChild(a); a.click(); a.remove();
+        toast("Backup ter-download (tanpa seed phrase).");
+      });
+      document.getElementById("importBtn").addEventListener("click", function(){ document.getElementById("importFile").click(); });
+      document.getElementById("importFile").addEventListener("change", function(e){
+        var f = e.target.files[0]; if(!f) return;
+        var r = new FileReader();
+        r.onload = function(){
+          try{
+            var d = JSON.parse(r.result);
+            if(!Array.isArray(d.projects) || !Array.isArray(d.wallets)) throw 0;
+            askConfirm("Restore data?", "Data di browser ini akan diganti dengan isi backup ("+d.projects.length+" project, "+d.wallets.length+" wallet).", function(){
+              projects = d.projects; wallets = d.wallets; save(LS_P, projects); save(LS_W, wallets); render(); toast("Data dipulihkan.");
+            });
+          }catch(x){ toast("File backup tidak valid."); }
+          e.target.value = "";
+        };
+        r.readAsText(f);
+      });
+
+      document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeGen(); });
 
       render();
     })();
