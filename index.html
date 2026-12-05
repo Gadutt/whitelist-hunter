@@ -663,7 +663,9 @@
       var SCOPE = "openid email https://www.googleapis.com/auth/drive.appdata";
       var FILE = "wlhunter-data.json";
       var PLAIN = ["wlhunter_projects_v1", "wlhunter_wallets_v1"], OLD_VAULT = "wlhunter_vault_v2";
-      var HINT = "wlhunter_login_hint", TOK = "wlhunter_tok";
+      var HINT = "wlhunter_login_hint", TOK = "wlhunter_tok", CACHE = "wlhunter_cache_v3";
+      function readCache(){ try{ return JSON.parse(localStorage.getItem(CACHE) || "null"); }catch(e){ return null; } }
+      function writeCache(saved){ try{ localStorage.setItem(CACHE, JSON.stringify({ email:email, fileId:fileId, saved:saved || new Date().toISOString(), dirty:dirty, data:window.__WLV.data })); }catch(e){} }
       var root = document.getElementById("lockScreen");
       var token = null, tokenExp = 0, email = "", fileId = null, tokenClient = null, saveT = null, saving = false, dirty = false, started = false;
 
@@ -709,7 +711,7 @@
         }
         token = resp.access_token; tokenExp = Date.now() + (Number(resp.expires_in || 3600) - 60) * 1000;
         try{ sessionStorage.setItem(TOK, JSON.stringify({t:token, e:tokenExp})); }catch(e){}
-        if(started){ status("Tersambung ke Drive."); if(dirty) flush(); return; }
+        if(started){ resync(); return; }
         afterAuth();
       }
       function api(url, opt){
@@ -731,6 +733,7 @@
           return migrateLocal();
         }).then(function(data){
           window.__WLV.data = (data && typeof data === "object") ? (data.data || data) : {};
+          writeCache(data && data.saved);
           start();
           if(!fileId) flush();
         }).catch(function(e){
@@ -757,12 +760,32 @@
       }
       function cleanupLocal(){ PLAIN.forEach(function(k){ localStorage.removeItem(k); }); localStorage.removeItem(OLD_VAULT); localStorage.removeItem("wlhunter_fail_v2"); }
 
+      function resync(){
+        status("Sinkron dengan Drive…");
+        var c = readCache() || {};
+        api("https://www.googleapis.com/oauth2/v3/userinfo").then(function(r){ return r.json(); }).then(function(u){
+          if(c.email && u.email && u.email !== c.email){ localStorage.removeItem(CACHE); location.reload(); throw new Error("switch"); }
+          email = u.email || email;
+          return api("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id)&q=" + encodeURIComponent("name='" + FILE + "' and trashed=false"));
+        }).then(function(r){ return r.json(); }).then(function(j){
+          var f = (j.files || [])[0];
+          if(!f || dirty){ if(f) fileId = f.id; dirty = true; flush(); return; }
+          fileId = f.id;
+          return api("https://www.googleapis.com/drive/v3/files/" + f.id + "?alt=media").then(function(r){ return r.json(); }).then(function(rem){
+            var remSaved = rem && rem.saved || "";
+            if(remSaved && remSaved > (c.saved || "")){
+              window.__WLV.data = rem.data || {}; writeCache(remSaved); location.reload();
+            } else { writeCache(c.saved); status("Tersimpan di Google Drive (" + email + ")"); }
+          });
+        }).catch(function(e){ if(e && e.message === "switch") return; status("Belum sinkron. Tap Sambungkan Google.", true); });
+      }
+
       function flush(){
         clearTimeout(saveT);
         if(saving){ dirty = true; return; }
-        if(!token || Date.now() > tokenExp){ dirty = true; status("Belum tersimpan, sesi Google habis. Tap Sambungkan.", true); return; }
+        if(!token || Date.now() > tokenExp){ dirty = true; status("Belum tersimpan. Tap layar untuk sambung lagi.", true); var o2 = function(){ document.removeEventListener("pointerdown", o2, true); signIn(); }; document.addEventListener("pointerdown", o2, true); return; }
         saving = true; dirty = false; status("Menyimpan ke Drive…");
-        var body = JSON.stringify({ app:"wlhunter", version:3, saved:new Date().toISOString(), data:window.__WLV.data });
+        var savedAt = new Date().toISOString(); var body = JSON.stringify({ app:"wlhunter", version:3, saved:savedAt, data:window.__WLV.data });
         var p;
         if(fileId){
           p = api("https://www.googleapis.com/upload/drive/v3/files/" + fileId + "?uploadType=media", { method:"PATCH", headers:{"Content-Type":"application/json"}, body:body });
@@ -773,7 +796,7 @@
           p = api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method:"POST", headers:{"Content-Type":"multipart/related; boundary=" + bnd}, body:mp })
             .then(function(r){ return r.json(); }).then(function(j){ fileId = j.id; });
         }
-        p.then(function(){ saving = false; cleanupLocal(); status("Tersimpan di Google Drive (" + email + ") • " + new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})); if(dirty) flush(); })
+        p.then(function(){ saving = false; cleanupLocal(); if(!dirty) writeCache(savedAt); status("Tersimpan di Google Drive (" + email + ") • " + new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})); if(dirty) flush(); })
          .catch(function(e){ saving = false; dirty = true; status(e && e.message === "auth" ? "Sesi Google habis. Tap Sambungkan." : "Gagal simpan ke Drive, akan dicoba lagi.", true); if(!(e && e.message === "auth")) saveT = setTimeout(flush, 5000); });
       }
 
@@ -785,7 +808,7 @@
         status("Tersambung ke Drive (" + email + ").");
         var lo = $("logoutBtn"); if(lo) lo.addEventListener("click", function(){
           if(dirty || saving){ if(!confirm("Masih ada perubahan yang belum tersimpan. Tetap keluar?")) return; }
-          try{ sessionStorage.removeItem(TOK); }catch(e){}
+          try{ sessionStorage.removeItem(TOK); }catch(e){} localStorage.removeItem(CACHE);
           if(token && window.google) google.accounts.oauth2.revoke(token, function(){ location.reload(); }); else location.reload();
         });
         var rc = $("reconnectBtn"); if(rc) rc.addEventListener("click", signIn);
@@ -795,12 +818,19 @@
 
       window.__WLV = {
         data: null,
-        persist: function(){ dirty = true; clearTimeout(saveT); saveT = setTimeout(flush, 1200); },
+        persist: function(){ dirty = true; var c = readCache(); writeCache(c && c.saved); clearTimeout(saveT); saveT = setTimeout(flush, 1200); },
         exportEncrypted: function(obj){ return Promise.resolve(obj); },
         importAny: function(raw){ return Promise.resolve(raw && raw.data && !raw.projects ? raw.data : raw); },
         boot: function(){
           try{ var s = JSON.parse(sessionStorage.getItem(TOK) || "null"); if(s && s.t && s.e > Date.now()){ token = s.t; tokenExp = s.e; afterAuth(); return; } }catch(e){}
-          loginCard();
+          var c = readCache();
+          if(c && c.email && c.data){
+            email = c.email; fileId = c.fileId || null; dirty = !!c.dirty; window.__WLV.data = c.data;
+            start();
+            status(dirty ? "Ada perubahan belum tersimpan. Tap layar untuk sinkron." : "Tap layar untuk sinkron dengan Drive.", dirty);
+            var once = function(){ document.removeEventListener("pointerdown", once, true); if(!token) signIn(); };
+            document.addEventListener("pointerdown", once, true);
+          } else loginCard();
           if("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(function(){});
         }
       };
